@@ -135,4 +135,20 @@ test("Leonardo background-removal proxy", { concurrency: false }, async (t) => {
       error: "Background removal credits are unavailable. Add Leonardo API credits and try again.",
     });
   });
+
+  await t.test("handles Leonardo's singular authorization error format", async () => {
+    process.env.LEONARDO_API_KEY = "test-key";
+    globalThis.fetch = (async () => Response.json({
+      error: "Authentication hook unauthorized this request",
+      path: "$",
+      code: "access-denied",
+    })) as typeof fetch;
+
+    const response = await POST(imageRequest());
+
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), {
+      error: "Background removal credentials were rejected. Check LEONARDO_API_KEY.",
+    });
+  });
 });

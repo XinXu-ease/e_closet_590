@@ -14,10 +14,12 @@ type LeonardoError = {
 
 type LeonardoResponse = {
   blockedCount?: number;
+  code?: string;
   cost?: {
     amount?: string;
     unit?: string;
   };
+  error?: string;
   errors?: LeonardoError[];
   id?: string;
   results?: Array<{
@@ -64,6 +66,7 @@ function providerStatus(responseStatus: number, errors: LeonardoError[] = []) {
 
 function providerError(responseStatus: number, errors: LeonardoError[] = []) {
   const status = providerStatus(responseStatus, errors);
+  const providerMessage = errors.find((error) => error.message?.trim())?.message?.trim();
   const details = errors
     .map((error) => `${error.message ?? ""} ${error.extensions?.code ?? ""}`)
     .join(" ")
@@ -72,7 +75,7 @@ function providerError(responseStatus: number, errors: LeonardoError[] = []) {
   if (status === 401 || status === 403 || /api.?key|auth|unauthor/.test(details)) {
     return {
       message: "Background removal credentials were rejected. Check LEONARDO_API_KEY.",
-      status,
+      status: status === 401 ? 401 : 403,
     };
   }
   if (status === 402 || /balance|billing|credit|payment/.test(details)) {
@@ -87,7 +90,27 @@ function providerError(responseStatus: number, errors: LeonardoError[] = []) {
       status,
     };
   }
+  if (/content moderation|inappropriate|nsfw/.test(details)) {
+    return {
+      message: "The image was blocked by the background-removal service.",
+      status: 422,
+    };
+  }
+  if (/bad-request|validation-failed|unexpected variable|invalid/.test(details)) {
+    return {
+      message: providerMessage
+        ? `Leonardo rejected the request: ${providerMessage.slice(0, 240)}`
+        : "Leonardo rejected the background-removal request.",
+      status: 400,
+    };
+  }
   if (status >= 500) {
+    if (providerMessage) {
+      return {
+        message: `Leonardo rejected the request: ${providerMessage.slice(0, 240)}`,
+        status,
+      };
+    }
     return {
       message: "The background-removal service is temporarily unavailable.",
       status,
@@ -226,8 +249,14 @@ export async function POST(request: Request) {
     });
 
     const payload = await parseLeonardoResponse(response);
-    if (!response.ok || payload?.errors?.length) {
-      const failure = providerError(response.status, payload?.errors);
+    const providerErrors = [
+      ...(payload?.errors ?? []),
+      ...(payload?.error
+        ? [{ message: payload.error, extensions: { code: payload.code } }]
+        : []),
+    ];
+    if (!response.ok || providerErrors.length) {
+      const failure = providerError(response.status, providerErrors);
       return jsonError(failure.message, failure.status);
     }
     if (!payload) {
@@ -238,7 +267,7 @@ export async function POST(request: Request) {
     if (!result) {
       console.warn("Leonardo remove-bg returned no result", {
         requestId: payload.id ?? null,
-        responseFields: Object.keys(payload).sort(),
+        responseFields: Object.keys(payload).sort().join(","),
         blockedCount: payload.blockedCount ?? 0,
         resultCount: payload.results?.length ?? 0,
         costAmount: payload.cost?.amount ?? null,
