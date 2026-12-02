@@ -209,7 +209,7 @@ export async function POST(request: Request) {
         model: "remove-bg",
         public: false,
         ephemeral: true,
-        base64: true,
+        base64: false,
         parameters: {
           size: "auto",
           type: "auto",
@@ -238,6 +238,7 @@ export async function POST(request: Request) {
     if (!result) {
       console.warn("Leonardo remove-bg returned no result", {
         requestId: payload.id ?? null,
+        responseFields: Object.keys(payload).sort(),
         blockedCount: payload.blockedCount ?? 0,
         resultCount: payload.results?.length ?? 0,
         costAmount: payload.cost?.amount ?? null,

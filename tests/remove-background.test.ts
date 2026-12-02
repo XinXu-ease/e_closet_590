@@ -55,7 +55,7 @@ test("Leonardo background-removal proxy", { concurrency: false }, async (t) => {
       assert.equal(body.model, "remove-bg");
       assert.equal(body.public, false);
       assert.equal(body.ephemeral, true);
-      assert.equal(body.base64, true);
+      assert.equal(body.base64, false);
       assert.equal(body.parameters.format, "webp");
       assert.deepEqual(body.parameters.guidances.image_reference, [
         { image: { type: "BASE64", data: "AQID" } },
