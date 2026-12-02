@@ -29,6 +29,10 @@ type LeonardoResponse = {
   }>;
 };
 
+type LeonardoEnvelope = LeonardoResponse & {
+  generateSync?: LeonardoResponse;
+};
+
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
@@ -124,7 +128,8 @@ function providerError(responseStatus: number, errors: LeonardoError[] = []) {
 
 async function parseLeonardoResponse(response: Response) {
   try {
-    return await response.json() as LeonardoResponse;
+    const envelope = await response.json() as LeonardoEnvelope;
+    return envelope.generateSync ?? envelope;
   } catch {
     return null;
   }

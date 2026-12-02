@@ -119,6 +119,39 @@ test("Leonardo background-removal proxy", { concurrency: false }, async (t) => {
     );
   });
 
+  await t.test("unwraps Leonardo's live generateSync response envelope", async () => {
+    process.env.LEONARDO_API_KEY = "test-key";
+    let requestCount = 0;
+    globalThis.fetch = (async () => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return Response.json({
+          generateSync: {
+            id: "generation-id",
+            blockedCount: 0,
+            results: [{
+              contentType: "image/webp",
+              url: "https://cdn.leonardo.ai/users/test/wrapped-result.webp",
+            }],
+          },
+        });
+      }
+
+      return new Response("wrapped-image", {
+        headers: { "Content-Type": "image/webp" },
+      });
+    }) as typeof fetch;
+
+    const response = await POST(imageRequest());
+
+    assert.equal(requestCount, 2);
+    assert.equal(response.status, 200);
+    assert.equal(
+      Buffer.from(await response.arrayBuffer()).toString(),
+      "wrapped-image",
+    );
+  });
+
   await t.test("turns Leonardo 200-with-errors credit failures into a 402", async () => {
     process.env.LEONARDO_API_KEY = "test-key";
     globalThis.fetch = (async () => Response.json({
