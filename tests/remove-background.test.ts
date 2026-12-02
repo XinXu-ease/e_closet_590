@@ -80,6 +80,45 @@ test("Leonardo background-removal proxy", { concurrency: false }, async (t) => {
     );
   });
 
+  await t.test("downloads a trusted Leonardo URL when inline image data is absent", async () => {
+    process.env.LEONARDO_API_KEY = "test-key";
+    let requestCount = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        assert.equal(
+          String(input),
+          "https://cloud.leonardo.ai/api/rest/v2/generationssync",
+        );
+        return Response.json({
+          blockedCount: 0,
+          results: [{
+            contentType: "image/webp",
+            url: "https://cdn.leonardo.ai/users/test/result.webp",
+          }],
+        });
+      }
+
+      assert.equal(
+        String(input),
+        "https://cdn.leonardo.ai/users/test/result.webp",
+      );
+      return new Response("downloaded-image", {
+        headers: { "Content-Type": "image/webp" },
+      });
+    }) as typeof fetch;
+
+    const response = await POST(imageRequest());
+
+    assert.equal(requestCount, 2);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/webp");
+    assert.equal(
+      Buffer.from(await response.arrayBuffer()).toString(),
+      "downloaded-image",
+    );
+  });
+
   await t.test("turns Leonardo 200-with-errors credit failures into a 402", async () => {
     process.env.LEONARDO_API_KEY = "test-key";
     globalThis.fetch = (async () => Response.json({

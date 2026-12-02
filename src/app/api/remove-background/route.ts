@@ -14,10 +14,16 @@ type LeonardoError = {
 
 type LeonardoResponse = {
   blockedCount?: number;
+  cost?: {
+    amount?: string;
+    unit?: string;
+  };
   errors?: LeonardoError[];
+  id?: string;
   results?: Array<{
     contentType?: string;
     dataB64?: string;
+    url?: string;
   }>;
 };
 
@@ -115,6 +121,46 @@ function decodeBase64Image(value: string) {
   return decoded.length ? Uint8Array.from(decoded).buffer : null;
 }
 
+function isTrustedResultUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:"
+      && (
+        url.hostname === "cdn.leonardo.ai"
+        || url.hostname.endsWith(".leonardo.ai")
+        || url.hostname.endsWith(".amazonaws.com")
+      );
+  } catch {
+    return false;
+  }
+}
+
+async function downloadResult(url: string, signal: AbortSignal) {
+  if (!isTrustedResultUrl(url)) {
+    return null;
+  }
+
+  const response = await fetch(url, {
+    headers: { Accept: "image/webp,image/png,image/jpeg" },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) {
+    return null;
+  }
+
+  const contentType = response.headers.get("content-type")?.split(";", 1)[0] || "";
+  if (!ACCEPTED_RESULT_TYPES.has(contentType)) {
+    return null;
+  }
+
+  return {
+    contentType,
+    data: await response.arrayBuffer(),
+  };
+}
+
 export async function POST(request: Request) {
   const apiKey = process.env.LEONARDO_API_KEY?.trim();
   if (!apiKey) {
@@ -189,27 +235,46 @@ export async function POST(request: Request) {
     }
 
     const result = payload.results?.[0];
-    if (!result?.dataB64) {
+    if (!result) {
+      console.warn("Leonardo remove-bg returned no result", {
+        requestId: payload.id ?? null,
+        blockedCount: payload.blockedCount ?? 0,
+        resultCount: payload.results?.length ?? 0,
+        costAmount: payload.cost?.amount ?? null,
+        costUnit: payload.cost?.unit ?? null,
+      });
       const message = payload.blockedCount
         ? "The image was blocked by the background-removal service."
         : "The background-removal service returned no image.";
       return jsonError(message, 502);
     }
 
-    const contentType = result.contentType || "image/webp";
-    if (!ACCEPTED_RESULT_TYPES.has(contentType)) {
-      return jsonError("The background-removal service returned an invalid result.", 502);
+    let contentType = result.contentType || "image/webp";
+    let imageResult = result.dataB64
+      ? decodeBase64Image(result.dataB64)
+      : null;
+
+    if (!imageResult && result.url) {
+      const downloaded = await downloadResult(result.url, controller.signal);
+      imageResult = downloaded?.data ?? null;
+      contentType = downloaded?.contentType ?? contentType;
     }
 
-    const decoded = decodeBase64Image(result.dataB64);
-    if (!decoded) {
-      return jsonError("The background-removal service returned invalid image data.", 502);
+    if (!imageResult || !ACCEPTED_RESULT_TYPES.has(contentType)) {
+      console.warn("Leonardo remove-bg returned an unusable result", {
+        requestId: payload.id ?? null,
+        resultFields: Object.keys(result).sort(),
+        contentType,
+        hasDataB64: Boolean(result.dataB64),
+        hasUrl: Boolean(result.url),
+      });
+      return jsonError("The background-removal service returned an invalid result.", 502);
     }
-    if (decoded.byteLength > MAX_PROXY_FILE_SIZE) {
+    if (imageResult.byteLength > MAX_PROXY_FILE_SIZE) {
       return jsonError("The processed image is too large to return.", 502);
     }
 
-    return new Response(decoded, {
+    return new Response(imageResult, {
       status: 200,
       headers: {
         "Content-Type": contentType,
