@@ -1,12 +1,14 @@
-"""Batch-test the remove.bg API on images in test-clothingpic.
+"""Batch-test Leonardo.Ai background removal on images in test-clothingpic.
 
-Set the REMOVE_BG_API_KEY environment variable before running this script.
+Set the LEONARDO_API_KEY environment variable before running this script.
 Processed transparent PNG files are written to test-clipped-clothingpic.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import os
 import sys
 import time
@@ -22,7 +24,7 @@ except ImportError:
     raise SystemExit(1)
 
 
-API_URL = "https://api.remove.bg/v1.0/removebg"
+API_URL = "https://cloud.leonardo.ai/api/rest/v2/generationssync"
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -49,23 +51,35 @@ def remove_background(
     api_key: str,
     timeout_seconds: int,
 ) -> float:
-    """Send one image to remove.bg, save the PNG, and return elapsed seconds."""
+    """Send one image to Leonardo.Ai, save the PNG, and return elapsed seconds."""
     started_at = time.perf_counter()
 
-    with image_path.open("rb") as image_file:
-        response = requests.post(
-            API_URL,
-            headers={"X-Api-Key": api_key},
-            files={
-                "image_file": (
-                    image_path.name,
-                    image_file,
-                    "application/octet-stream",
-                )
+    image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    response = requests.post(
+        API_URL,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": "remove-bg",
+            "public": False,
+            "ephemeral": True,
+            "base64": True,
+            "parameters": {
+                "size": "auto",
+                "type": "auto",
+                "format": "png",
+                "guidances": {
+                    "image_reference": [
+                        {"image": {"type": "BASE64", "data": image_data}}
+                    ]
+                },
             },
-            data={"size": "auto", "format": "png"},
-            timeout=timeout_seconds,
-        )
+        },
+        timeout=timeout_seconds,
+    )
 
     if not response.ok:
         try:
@@ -74,17 +88,27 @@ def remove_background(
             details = response.text.strip() or response.reason
         raise RuntimeError(f"HTTP {response.status_code}: {details}")
 
-    content_type = response.headers.get("Content-Type", "")
-    if "image" not in content_type.lower():
-        raise RuntimeError(f"Unexpected response type: {content_type or 'unknown'}")
+    payload = response.json()
+    if payload.get("errors"):
+        raise RuntimeError(f"Leonardo API error: {payload['errors']}")
 
-    output_path.write_bytes(response.content)
+    results = payload.get("results") or []
+    encoded_result = results[0].get("dataB64") if results else None
+    if not encoded_result:
+        raise RuntimeError("Leonardo API returned no image data")
+
+    try:
+        result_bytes = base64.b64decode(encoded_result, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise RuntimeError("Leonardo API returned invalid image data") from exc
+
+    output_path.write_bytes(result_bytes)
     return time.perf_counter() - started_at
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Remove backgrounds from all test clothing images using remove.bg."
+        description="Remove backgrounds from test clothing images using Leonardo.Ai."
     )
     parser.add_argument(
         "--dry-run",
@@ -129,11 +153,11 @@ def main() -> int:
         print("Dry run complete; the API was not called.")
         return 0
 
-    api_key = os.environ.get("REMOVE_BG_API_KEY", "").strip()
+    api_key = os.environ.get("LEONARDO_API_KEY", "").strip()
     if not api_key:
         print(
-            "REMOVE_BG_API_KEY is not set. In PowerShell, run:\n"
-            "  $env:REMOVE_BG_API_KEY = 'your-api-key'",
+            "LEONARDO_API_KEY is not set. In PowerShell, run:\n"
+            "  $env:LEONARDO_API_KEY = 'your-api-key'",
             file=sys.stderr,
         )
         return 1

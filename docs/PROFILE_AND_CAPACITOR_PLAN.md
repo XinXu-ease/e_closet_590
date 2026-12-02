@@ -31,7 +31,7 @@
 | `src/components/FigmaSavedOutfits.tsx` | 已保存搭配 | 查询当前用户本地分区 |
 | `src/lib/db.ts` | Dexie v1：`clothingItems`、`outfits` | 升级本地 schema，增加用户隔离 |
 | `src/lib/types.ts` | 衣物、搭配、图片 Blob 类型 | 增加 owner 与平台存储边界 |
-| `src/app/api/remove-background/route.ts` | remove.bg 代理 | 继续使用，增加适用的认证／配额保护 |
+| `src/app/api/remove-background/route.ts` | Leonardo.Ai 抠图代理 | 继续使用，增加适用的认证／配额保护 |
 | `src/app/api/weather/route.ts` | Open-Meteo 代理 | 继续使用，接入 API 地址封装 |
 | `src/app/items/[id]/page.tsx` | 运行时衣物详情路由 | iOS 静态包需要替代入口 |
 | `src/app/outfits/[id]/page.tsx` | 运行时搭配详情路由 | iOS 静态包需要替代入口 |
@@ -74,7 +74,7 @@
 | 登录会话 | Web 安全 Cookie；后续 iOS Keychain | 与衣橱数据库分开 |
 | 用户主动导出的衣橱文件 | 用户选择的下载位置 | 文件可以包含个人照片，由用户自行保管 |
 
-“衣橱只存本地”不等于“图片绝不离开设备”。现有抠图功能仍会通过 Vercel 临时处理上传副本，并发送给 remove.bg。应用不主动持久化这些图片到服务端；第三方的处理与保留规则需要在隐私说明中准确披露，日志中也不记录图片内容。天气请求仍发送经过取整的坐标。
+“衣橱只存本地”不等于“图片绝不离开设备”。现有抠图功能仍会通过 Vercel 临时处理上传副本，并以 ephemeral 模式发送给 Leonardo.Ai。应用不主动持久化这些图片到服务端；第三方的处理与保留规则需要在隐私说明中准确披露，日志中也不记录图片内容。天气请求仍发送经过取整的坐标。
 
 ### 1.3 云端账户模型
 
@@ -355,7 +355,7 @@ Web 的 `next.config.ts` 继续常规构建。不能只给当前项目加一个 
 
 | 变量 | 放在哪里 | 用途 |
 | --- | --- | --- |
-| `REMOVE_BG_API_KEY` | Vercel 服务端、本地 `.env.local` | 已有抠图密钥 |
+| `LEONARDO_API_KEY` | Vercel 服务端、本地 `.env.local` | Leonardo Production API 抠图密钥 |
 | `AUTH_PROVIDER_URL` | 服务端环境 | 认证服务地址 |
 | `AUTH_PROVIDER_PUBLISHABLE_KEY` | 服务端环境 | BFF 调用认证服务的公开级标识 |
 | `AUTH_PROVIDER_SECRET_KEY` | 仅服务端环境 | 经过权限审查的账户管理／删号操作 |

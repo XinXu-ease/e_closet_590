@@ -5,7 +5,7 @@ E-Closet is a responsive digital wardrobe with optional email accounts. Users ca
 ## Features
 
 - Add, edit, and delete clothing with category and color tags
-- Remove image backgrounds through remove.bg
+- Remove image backgrounds through Leonardo.Ai
 - Store clothing, image Blobs, and outfits locally in IndexedDB
 - Search and filter the closet by name, category, and color
 - Drag, resize, layer, duplicate, and remove outfit pieces
@@ -20,7 +20,7 @@ E-Closet is a responsive digital wardrobe with optional email accounts. Users ca
 - CSS Modules
 - Dexie and IndexedDB
 - `react-rnd`
-- remove.bg and Open-Meteo APIs
+- Leonardo.Ai and Open-Meteo APIs
 - Vercel deployment
 
 ## Getting Started
@@ -32,7 +32,7 @@ npm install
 Create `.env.local` in the project root:
 
 ```env
-REMOVE_BG_API_KEY=your_remove_bg_api_key
+LEONARDO_API_KEY=your_leonardo_api_key
 ```
 
 Start the development server:
@@ -54,7 +54,7 @@ npm run start
 
 ## Data and Privacy
 
-Wardrobe data remains in the current browser and origin. Clearing site data removes it. Uploaded images are sent to remove.bg for processing, and rounded browser coordinates are sent through the app's weather route to Open-Meteo. Location permission is optional and weather failure does not block outfit creation.
+Wardrobe data remains in the current browser and origin. Clearing site data removes it. Uploaded images are sent ephemerally to Leonardo.Ai for background removal, and rounded browser coordinates are sent through the app's weather route to Open-Meteo. Location permission is optional and weather failure does not block outfit creation.
 
 Additional product and architecture notes are available in [`docs/`](./docs/).
 

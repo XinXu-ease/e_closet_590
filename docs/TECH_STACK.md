@@ -13,7 +13,7 @@
 | Reactive queries | `dexie-react-hooks` | Refresh views automatically after database mutations |
 | Outfit canvas | `react-rnd` | Bounded dragging and locked-aspect-ratio resizing |
 | Layer controls | React state + CSS `z-index` | Reorder, duplicate, select, and remove outfit pieces |
-| Image processing | remove.bg through `/api/remove-background` | Produce transparent WebP cutouts without exposing the API key |
+| Image processing | Leonardo.Ai through `/api/remove-background` | Produce transparent WebP cutouts without exposing the API key |
 | Weather | Browser Geolocation + Open-Meteo through `/api/weather` | Show the current local temperature in Outfit Builder |
 | Delivery | Vercel | Build and deploy the Next.js application |
 
@@ -102,12 +102,12 @@ The browser accepts JPEG, PNG, and WebP uploads up to 10 MB and always stores th
 Browser selects original image
   → temporary client-side resize for transport
   → POST /api/remove-background
-  → Next.js Route Handler reads REMOVE_BG_API_KEY
-  → remove.bg returns a transparent WebP
+  → Next.js Route Handler reads LEONARDO_API_KEY
+  → Leonardo.Ai returns a Base64-encoded transparent WebP
   → browser stores originalImage + processedImage in IndexedDB
 ```
 
-The API key is server-only and must be configured as `REMOVE_BG_API_KEY` in `.env.local` and in the Vercel project environment. The UI displays `processedImage ?? originalImage`; processing and retry states prevent an unprocessed new image from being saved accidentally.
+The API key is server-only and must be configured as `LEONARDO_API_KEY` in `.env.local` and in the Vercel project environment. The route uses Leonardo's `remove-bg` model with ephemeral processing, then decodes the result before returning it to the browser. The UI displays `processedImage ?? originalImage`; processing and retry states prevent an unprocessed new image from being saved accidentally.
 
 ## 5. State Boundaries
 
@@ -119,7 +119,7 @@ The API key is server-only and must be configured as `REMOVE_BG_API_KEY` in `.en
 
 ## 6. Deployment
 
-Vercel runs the normal Next.js build and serves the generated application. IndexedDB still executes only in the browser; Vercel does not store wardrobe data. `/api/remove-background` runs as a server-side Next.js Route Handler, and `REMOVE_BG_API_KEY` must be set for Preview and Production deployments. The provider key is never included in the client bundle.
+Vercel runs the normal Next.js build and serves the generated application. IndexedDB still executes only in the browser; Vercel does not store wardrobe data. `/api/remove-background` runs as a server-side Next.js Route Handler, and `LEONARDO_API_KEY` must be set for Preview and Production deployments. The provider key is never included in the client bundle.
 
 ## 7. Verification
 

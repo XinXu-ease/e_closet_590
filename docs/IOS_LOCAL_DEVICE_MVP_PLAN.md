@@ -19,7 +19,7 @@
 - 用户名字和头像属于云端账户资料；衣物、图片 Blob 和 Outfit 仍保存在本地。
 - 本地数据使用 Dexie / IndexedDB，并按游客或账户 ID 分区。
 - 已有本地 ZIP Export / Import；云端衣橱备份和跨设备恢复属于第二阶段。
-- remove.bg、天气和账户接口目前通过 Next.js `/api/*` 路由访问，部署目标仍是 Vercel。
+- Leonardo.Ai 抠图、天气和账户接口目前通过 Next.js `/api/*` 路由访问，部署目标仍是 Vercel。
 
 ### 尚未开始
 
@@ -42,7 +42,7 @@
 3. App 的页面资源打包在应用内；断网冷启动不等待账户 API，立即进入 Guest 状态并打开 Guest 本地衣橱。已有账户分区数据只隐藏、不删除，恢复网络并重新登录后仍可读取。
 4. 在真机完成添加衣物、读取照片、编辑衣物、制作 Outfit、保存和重新打开。
 5. 杀掉 App、重开 App和重启手机后，本地数据仍在；删除 App 后允许数据随应用容器一起删除。
-6. 在线时可调用 Vercel 上的账户、remove.bg 和天气接口；失败时给用户可理解的状态。
+6. 在线时可调用 Vercel 上的账户、Leonardo.Ai 抠图和天气接口；失败时给用户可理解的状态。
 7. 添加衣物时同时提供“拍照”和“从照片库选择”两种入口；拍摄或选择的照片进入现有校验、抠图和本地保存流程。
 8. 游客和账户流程都完成真机验收；ZIP Import / Export 作为本地文件备份能力验收，不等同于云端账户备份。
 
@@ -122,15 +122,15 @@ MVP 暂时保留 IndexedDB 是为了最快验证完整产品流程，不代表�
 
 ### 阶段 2：统一 API 地址和运行环境
 
-当前 `api-client.ts`、remove.bg 和天气调用使用 `/api/...` 相对地址。在 Web 中，`/api/me` 表示当前网站自己的 API；但在 App 中，它会被解释成 `capacitor://localhost/api/me`，本地安装包并没有这个服务端接口。因此不能只增加一个环境变量，还要同时完成客户端地址、浏览器跨域规则和移动端认证的改造。
+当前 `api-client.ts`、Leonardo.Ai 抠图和天气调用使用 `/api/...` 相对地址。在 Web 中，`/api/me` 表示当前网站自己的 API；但在 App 中，它会被解释成 `capacitor://localhost/api/me`，本地安装包并没有这个服务端接口。因此不能只增加一个环境变量，还要同时完成客户端地址、浏览器跨域规则和移动端认证的改造。
 
 需要完成：
 
-1. 新增统一 `buildApiUrl()` / API client。Web 默认继续请求同源 `/api`；iOS 将路径拼接到公开的 HTTPS Vercel API Base URL。Profile、头像、remove.bg 和天气全部通过这一层，不保留遗漏的相对 API 地址。
+1. 新增统一 `buildApiUrl()` / API client。Web 默认继续请求同源 `/api`；iOS 将路径拼接到公开的 HTTPS Vercel API Base URL。Profile、头像、Leonardo.Ai 抠图和天气全部通过这一层，不保留遗漏的相对 API 地址。
 2. Vercel 为 App 会调用的接口实现 `OPTIONS` 预检和 CORS。只允许实际使用的方法、`Content-Type`、`Authorization` 和经过配置的 origin；成功响应与错误响应都返回正确 CORS Header，并设置 `Vary: Origin`。
 3. 账户接口增加 App Bearer token 支持。Web 继续使用 HttpOnly Cookie；App 在 `Authorization: Bearer <access-token>` 中发送短期访问令牌。服务端验证令牌、用户状态和权限后才能读取或修改 Profile，不能把 CORS 白名单当作登录证明。
-4. App 刷新令牌放在经验证的 iOS Keychain / secure-storage 适配层，访问令牌尽量只保存在内存。Supabase service role、remove.bg key、SMTP 密码继续只放 Vercel 服务端，不能进入 App 构建产物。
-5. remove.bg 仍允许游客在本地衣橱流程中使用，因此上线 App 调用前必须增加服务端限流、预算保护和失败策略；天气保持无需登录，但也只接受合法参数并限制滥用。
+4. App 刷新令牌放在经验证的 iOS Keychain / secure-storage 适配层，访问令牌尽量只保存在内存。Supabase service role、Leonardo API key、SMTP 密码继续只放 Vercel 服务端，不能进入 App 构建产物。
+5. Leonardo.Ai 抠图仍允许游客在本地衣橱流程中使用，因此上线 App 调用前必须增加服务端限流、预算保护和失败策略；天气保持无需登录，但也只接受合法参数并限制滥用。
 6. 统一处理超时、无网络、401、403、429 和服务器错误。401／令牌刷新失败只切回 Guest 或要求重新登录，不删除任何本地账户分区。
 
 建议新增一个明确的移动端环境示例文件，但不提交真实密钥。
@@ -278,7 +278,7 @@ Apple 官方允许 Xcode 使用免费的个人 Apple Account 建立 Personal Tea
 
 ### 网络功能
 
-- [ ] 在线时 remove.bg 成功；超时或限额时不会破坏原图。
+- [ ] 在线时 Leonardo.Ai 抠图成功；超时或限额时不会破坏原图。
 - [ ] 允许定位时显示天气；拒绝定位时不阻塞 Outfit。
 - [ ] 无网时远程功能显示清楚错误，本地功能继续可用。
 
@@ -304,7 +304,7 @@ Apple 官方允许 Xcode 使用免费的个人 Apple Account 建立 Personal Tea
 - 移动端 Next.js 入口及静态导出配置。
 - 查询参数版本的 Item / Outfit 编辑入口和统一路由 helper。
 - `src/lib/api-client.ts` 的平台 API Base 与认证 Header 适配。
-- remove.bg、天气、Profile 和头像调用的统一 API 封装。
+- Leonardo.Ai 抠图、天气、Profile 和头像调用的统一 API 封装。
 - Capacitor 配置、构建脚本和生成的 iOS 工程。
 - iOS 权限说明、Bundle Identifier、签名设置和图标资源。
 - 针对静态路由、API URL、移动端认证和本地持久化的测试。

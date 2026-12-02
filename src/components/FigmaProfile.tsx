@@ -161,7 +161,7 @@ export default function FigmaProfile({ initialPanel }: { initialPanel?: "login" 
       {panel === "contact" ? <div className={styles.stack}>
         <p>E-Closet is your personal wardrobe journal.</p>
         <a className={styles.textAction} href={`mailto:${account.supportEmail ?? "x9916643@gmail.com"}`}>{account.supportEmail ?? "x9916643@gmail.com"}</a>
-        <hr className={styles.divider} /><strong>Your data</strong><p>Clothing, outfits, and photos stay on this device. Account information is stored securely with our account provider.</p><p>Background removal sends a resized copy of your photo to remove.bg. Optional weather uses rounded location coordinates.</p><p>Use Settings to export or clear your local closet, or delete your account. Clearing browser data removes local photos and outfits.</p>
+        <hr className={styles.divider} /><strong>Your data</strong><p>Clothing, outfits, and photos stay on this device. Account information is stored securely with our account provider.</p><p>Background removal sends a resized copy of your photo to Leonardo.Ai for ephemeral processing. Optional weather uses rounded location coordinates.</p><p>Use Settings to export or clear your local closet, or delete your account. Clearing browser data removes local photos and outfits.</p>
       </div> : null}
       {busy ? <p className={styles.note} role="status">Please wait…</p> : null}
       {error ? <p className={styles.error} role="alert">{error}</p> : null}

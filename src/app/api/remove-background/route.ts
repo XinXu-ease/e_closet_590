@@ -1,6 +1,25 @@
-const REMOVE_BG_ENDPOINT = "https://api.remove.bg/v1.0/removebg";
+const LEONARDO_REMOVE_BG_ENDPOINT =
+  "https://cloud.leonardo.ai/api/rest/v2/generationssync";
 const MAX_PROXY_FILE_SIZE = 4 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ACCEPTED_RESULT_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+type LeonardoError = {
+  message?: string;
+  extensions?: {
+    code?: string;
+    statusCode?: number | string;
+  };
+};
+
+type LeonardoResponse = {
+  blockedCount?: number;
+  errors?: LeonardoError[];
+  results?: Array<{
+    contentType?: string;
+    dataB64?: string;
+  }>;
+};
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -21,37 +40,86 @@ function connectionError(error: unknown) {
     : "";
 
   if (code === "EACCES" || code === "EPERM") {
-    return "The server is blocked from connecting to remove.bg. Allow outbound HTTPS access and restart the development server.";
+    return "The server is blocked from connecting to Leonardo.Ai. Allow outbound HTTPS access and restart the development server.";
   }
-  return "The server could not connect to remove.bg. Check its internet, firewall, or proxy settings.";
+  return "The server could not connect to Leonardo.Ai. Check its internet, firewall, or proxy settings.";
 }
 
-async function providerError(response: Response) {
-  if (response.status === 402) {
-    return "Background removal credits are unavailable. Check the remove.bg account.";
+function providerStatus(responseStatus: number, errors: LeonardoError[] = []) {
+  const extensionStatus = Number(errors[0]?.extensions?.statusCode);
+  if (Number.isInteger(extensionStatus) && extensionStatus >= 400 && extensionStatus <= 599) {
+    return extensionStatus;
   }
-  if (response.status === 429) {
-    return "Background removal is temporarily rate limited. Try again shortly.";
+  if (responseStatus >= 400 && responseStatus <= 599) {
+    return responseStatus;
   }
-  if (response.status >= 500) {
-    return "The background-removal service is temporarily unavailable.";
+  return 502;
+}
+
+function providerError(responseStatus: number, errors: LeonardoError[] = []) {
+  const status = providerStatus(responseStatus, errors);
+  const details = errors
+    .map((error) => `${error.message ?? ""} ${error.extensions?.code ?? ""}`)
+    .join(" ")
+    .toLowerCase();
+
+  if (status === 401 || status === 403 || /api.?key|auth|unauthor/.test(details)) {
+    return {
+      message: "Background removal credentials were rejected. Check LEONARDO_API_KEY.",
+      status,
+    };
+  }
+  if (status === 402 || /balance|billing|credit|payment/.test(details)) {
+    return {
+      message: "Background removal credits are unavailable. Add Leonardo API credits and try again.",
+      status: 402,
+    };
+  }
+  if (status === 429) {
+    return {
+      message: "Background removal is temporarily rate limited. Try again shortly.",
+      status,
+    };
+  }
+  if (status >= 500) {
+    return {
+      message: "The background-removal service is temporarily unavailable.",
+      status,
+    };
+  }
+  return {
+    message: "The image could not be processed by the background-removal service.",
+    status,
+  };
+}
+
+async function parseLeonardoResponse(response: Response) {
+  try {
+    return await response.json() as LeonardoResponse;
+  } catch {
+    return null;
+  }
+}
+
+function decodeBase64Image(value: string) {
+  const normalized = value.replace(/\s/g, "");
+  if (
+    !normalized
+    || normalized.length % 4 === 1
+    || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)
+  ) {
+    return null;
   }
 
-  try {
-    const payload = await response.json() as {
-      errors?: Array<{ title?: string }>;
-    };
-    return payload.errors?.[0]?.title || "The image could not be processed.";
-  } catch {
-    return "The image could not be processed.";
-  }
+  const decoded = Buffer.from(normalized, "base64");
+  return decoded.length ? Uint8Array.from(decoded).buffer : null;
 }
 
 export async function POST(request: Request) {
-  const apiKey = process.env.REMOVE_BG_API_KEY?.trim();
+  const apiKey = process.env.LEONARDO_API_KEY?.trim();
   if (!apiKey) {
     return jsonError(
-      "Background removal is not configured. Add REMOVE_BG_API_KEY to the server environment.",
+      "Background removal is not configured. Add LEONARDO_API_KEY to the server environment.",
       503,
     );
   }
@@ -79,38 +147,69 @@ export async function POST(request: Request) {
     return jsonError("The prepared image is too large to process.", 413);
   }
 
-  const providerBody = new FormData();
-  providerBody.append("image_file", image, image.name || "clothing.webp");
-  providerBody.append("size", "auto");
-  providerBody.append("format", "webp");
-
+  const imageData = Buffer.from(await image.arrayBuffer()).toString("base64");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 55_000);
 
   try {
-    const response = await fetch(REMOVE_BG_ENDPOINT, {
+    const response = await fetch(LEONARDO_REMOVE_BG_ENDPOINT, {
       method: "POST",
-      headers: { "X-Api-Key": apiKey },
-      body: providerBody,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "remove-bg",
+        public: false,
+        ephemeral: true,
+        base64: true,
+        parameters: {
+          size: "auto",
+          type: "auto",
+          format: "webp",
+          guidances: {
+            image_reference: [
+              { image: { type: "BASE64", data: imageData } },
+            ],
+          },
+        },
+      }),
       cache: "no-store",
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      return jsonError(await providerError(response), response.status);
+    const payload = await parseLeonardoResponse(response);
+    if (!response.ok || payload?.errors?.length) {
+      const failure = providerError(response.status, payload?.errors);
+      return jsonError(failure.message, failure.status);
+    }
+    if (!payload) {
+      return jsonError("The background-removal service returned an invalid response.", 502);
     }
 
-    const contentType = response.headers.get("content-type") || "image/webp";
-    if (!contentType.startsWith("image/")) {
+    const result = payload.results?.[0];
+    if (!result?.dataB64) {
+      const message = payload.blockedCount
+        ? "The image was blocked by the background-removal service."
+        : "The background-removal service returned no image.";
+      return jsonError(message, 502);
+    }
+
+    const contentType = result.contentType || "image/webp";
+    if (!ACCEPTED_RESULT_TYPES.has(contentType)) {
       return jsonError("The background-removal service returned an invalid result.", 502);
     }
 
-    const result = await response.arrayBuffer();
-    if (result.byteLength > MAX_PROXY_FILE_SIZE) {
+    const decoded = decodeBase64Image(result.dataB64);
+    if (!decoded) {
+      return jsonError("The background-removal service returned invalid image data.", 502);
+    }
+    if (decoded.byteLength > MAX_PROXY_FILE_SIZE) {
       return jsonError("The processed image is too large to return.", 502);
     }
 
-    return new Response(result, {
+    return new Response(decoded, {
       status: 200,
       headers: {
         "Content-Type": contentType,

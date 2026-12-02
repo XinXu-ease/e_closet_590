@@ -51,7 +51,7 @@ AUTH_PROVIDER_URL=https://YOUR_PROJECT.supabase.co
 AUTH_PROVIDER_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 AUTH_PROVIDER_SECRET_KEY=YOUR_SECRET_OR_SERVICE_ROLE_KEY
 SUPPORT_EMAIL=your-real-support-address@example.com
-REMOVE_BG_API_KEY=YOUR_EXISTING_KEY
+LEONARDO_API_KEY=YOUR_LEONARDO_PRODUCTION_API_KEY
 ```
 
 `AUTH_PROVIDER_URL` 必须是项目根地址，例如 `https://YOUR_PROJECT.supabase.co`，不能带 `/rest/v1/`、`/auth/v1/` 或控制台路径。误填 Data API 完整地址会导致验证码限流函数报 `PGRST125`，页面显示 `Account service is temporarily unavailable.`。修改环境变量后重启本地服务器；Vercel 则需要重新部署。
@@ -67,7 +67,7 @@ REMOVE_BG_API_KEY=YOUR_EXISTING_KEY
 - 在项目 Environment Variables 中配置上述变量，按需区分 Development、Preview、Production；Preview 建议使用独立测试项目。
 - 保存环境变量后重新部署；生产域名通过 HTTPS 访问，前端与 `/api/*` 同源。服务端写操作校验 Origin 与 Host，不配置通配 CORS。
 - 短信限制存储在数据库中，适用于无状态部署：发送每 IP 每分钟 5 次、每号码每分钟 1 次、全站每小时 500 次；验证每 IP 每分钟 12 次、每号码每 10 分钟 10 次、全站每小时 2000 次。供应商自身限流与预算也应配置。SQL 未安装时短信接口会失败关闭。
-- 现有 remove.bg 接口独立于账户功能；此改动没有为该接口新增用量计费系统。
+- Leonardo.Ai 抠图接口独立于账户功能；此改动没有为该接口新增用量计费系统。
 
 ## 验证
 
